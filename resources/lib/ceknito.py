@@ -31,6 +31,14 @@ from provider import ResolveException
 from provider import ContentProvider
 
 
+class CeknitoException(ResolveException):
+    """stream.resolver reads the text from the `message` attribute"""
+
+    def __init__(self, message):
+        ResolveException.__init__(self, message)
+        self.message = message
+
+
 class CeknitoContentProvider(ContentProvider):
     def __init__(self, username=None, password=None, filter=None,
                  tmp_dir='/tmp'):
@@ -78,11 +86,14 @@ class CeknitoContentProvider(ContentProvider):
         item['url'] = '/videa?by=comments&categ=0&period=all'
         result.append(item)
 
-        data = util.request(self.base_url + '/kategorie')
-        pattern = '<li><a href="/videa\\?categ=(?P<id>[0-9]+)">(?P<name>[^<]+?)\\s*<small>'
-        for m in re.finditer(pattern, data, re.IGNORECASE):
+        data = util.request(self._url('/kategorie'))
+        pattern = ('<a href="/videa\\?categ=(?P<id>[0-9]+)" class="theme2026-category-card">.*?'
+                   '<img src="(?P<img>[^"]+)".*?'
+                   '<p class="theme2026-category-card-title">(?P<name>[^<]+)</p>')
+        for m in re.finditer(pattern, data, re.IGNORECASE | re.DOTALL):
             item = self.dir_item()
-            item['title'] = html.unescape(m.group('name'))
+            item['title'] = html.unescape(m.group('name')).strip()
+            item['img'] = self._url(m.group('img'))
             item['url'] = '/videa?by=time&categ=%s&period=all' % m.group('id')
             result.append(item)
         return result
@@ -194,6 +205,9 @@ class CeknitoContentProvider(ContentProvider):
     # (sources = list of {resolution, url} sorted from worst to best quality)
     def _get_manifest(self, page_url):
         data = util.request(page_url)
+        if not isinstance(data, str):
+            # error page (404)
+            return None
         m = re.search('data-manifest-url="(?P<manifest>[^"]+)"', data)
         if not m:
             return None
@@ -210,21 +224,21 @@ class CeknitoContentProvider(ContentProvider):
         sources.sort(key=lambda s: s['resolution'])
         return {'description': description, 'sources': sources}
 
-    # resolves a video url into direct, playable mp4 stream urls (one per
-    # available resolution, ascending) via the video's XML manifest
+    # resolves a video url into direct, playable mp4 stream urls, best quality
+    # first; stream.resolver then picks one of them according to the settings
     def resolve(self, item, captcha_cb=None, select_cb=None):
-        result = []
-        item = item.copy()
         url = self._url(item['url'])
-
         manifest = self._get_manifest(url)
         if not manifest or not manifest['sources']:
-            raise ResolveException('Video nie je dostupné')
+            raise CeknitoException('Video nie je dostupné.')
 
-        for q_index, source in enumerate(manifest['sources']):
+        result = []
+        for source in reversed(manifest['sources']):
             res_item = self.video_item()
+            res_item['title'] = 'ceknito.sk'
             res_item['url'] = source['url']
-            res_item['quality'] = q_index
-            res_item['surl'] = source['url']
+            res_item['quality'] = '%dp' % source['resolution']
+            # streams with the same surl are qualities of one video
+            res_item['surl'] = url
             result.append(res_item)
-        return result
+        return select_cb(result) if select_cb else result

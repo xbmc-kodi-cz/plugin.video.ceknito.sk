@@ -18,6 +18,7 @@
 # *
 # */
 import os
+import sys
 import xbmc
 import xbmcaddon
 import xbmcgui
@@ -27,7 +28,6 @@ import xbmcvfs
 import xbmcprovider
 import xbmcutil
 import resolver
-from provider import ResolveException
 
 __scriptid__ = 'plugin.video.ceknito.sk'
 __scriptname__ = 'ceknito.sk'
@@ -37,42 +37,28 @@ __settings__ = __addon__.getSetting
 
 sys.path.append(os.path.join(__addon__.getAddonInfo('path'), 'resources', 'lib'))
 import ceknito
-settings = {'downloads': __addon__.getSetting('downloads'), 'quality': __addon__.getSetting('quality')}
+settings = {'downloads': __addon__.getSetting('downloads'), 'quality': __addon__.getSetting('quality'),
+            'keep-searches': __addon__.getSetting('keep-searches')}
 
 
 class CeknitoXBMCContentProvider(xbmcprovider.XBMCMultiResolverContentProvider):
     def play(self, item):
-        stream = self.resolve(item['url'])[0]
-        if stream:
-            xbmcutil.reportUsage(self.addon_id, self.addon_id + '/play')
-            if 'headers' in list(stream.keys()):
-                for header in stream['headers']:
-                    stream['url'] += '|%s=%s' % (header, stream['headers'][header])
-            print('Sending %s to player' % stream['url'])
-            li = xbmcgui.ListItem(path=stream['url'])
+        stream = self.resolve(item['url'])
+        if not stream:
+            xbmcplugin.setResolvedUrl(int(sys.argv[1]), False, xbmcgui.ListItem())
+            return
+        xbmcplugin.setResolvedUrl(int(sys.argv[1]), True, xbmcgui.ListItem(path=stream['url']))
 
-            sub = False
-            if xbmcaddon.Addon('xbmc.addon').getAddonInfo('version') > "16":
-                sub = True
-                if stream['subs'] is not None and stream['subs'] != '':
-                    li.setSubtitles([stream['subs']])
-
-            xbmcplugin.setResolvedUrl(int(sys.argv[1]), True, li)
-            if not sub:
-                xbmcutil.load_subtitles(stream['subs'])
-
-    def resolve(self, url):
-        item = self.provider.video_item()
-        item.update({'url': url})
-
-        try:
-            return self.provider.resolve(item)
-        except ResolveException as e:
-            self._handle_exc(e)
+    def do_search(self, what):
+        if what in ('', '#'):
+            what = xbmcgui.Dialog().input(xbmcutil.__lang__(30003)).strip()
+            if not what:
+                # canceled, do not save it to the search history
+                xbmcplugin.endOfDirectory(int(sys.argv[1]), False)
+                return
+        xbmcprovider.XBMCMultiResolverContentProvider.do_search(self, what)
 
 xbmcplugin.setContent(int(sys.argv[1]), 'movies')
 
 params = util.params()
-if params == {}:
-    xbmcutil.init_usage_reporting(__scriptid__)
 CeknitoXBMCContentProvider(ceknito.CeknitoContentProvider(tmp_dir=xbmcvfs.translatePath(__addon__.getAddonInfo('profile'))), settings, __addon__).run(params)

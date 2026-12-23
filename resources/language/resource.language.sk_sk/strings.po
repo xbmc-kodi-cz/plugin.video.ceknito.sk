@@ -82,7 +82,3 @@ msgstr "*Prehrať všetko*"
 msgctxt "#30060"
 msgid "Related videos"
 msgstr "Súvisiace videá"
-
-msgctxt "#31000"
-msgid "Usage of plugin is tracked whenever you play or download video."
-msgstr "Použitie tohto doplnku je zaznamenané vždy pri prehraní alebo stiahnutí videa."

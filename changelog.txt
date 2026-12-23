@@ -1,2 +1,8 @@
+[B]0.1.1:[/B]
+Fix missing categories
+Play the best available quality, respect the quality setting
+Fix error message when a video is not available
+Do not save canceled searches to the history
+Remove usage tracking
 [B]0.1.0:[/B]
 Initial version
